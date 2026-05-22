@@ -74,6 +74,37 @@ def supplier():
 
     return suppliers
 
+@frappe.whitelist()
+def journal():
+
+    payload = json.loads(frappe.request.data)
+    payments = frappe.db.get_all(
+        'Journal Entry',
+        fields=[
+            'name', 'posting_date', 'docstatus', 'company', 'voucher_type', 'cheque_no', 'cheque_date', 'user_remark', 'amended_from'
+            ],
+        filters={ 
+            'company': payload['company'],
+            'docstatus': ["in", ["1", "2"]],
+            'is_synced': ['!=', 'Yes'],
+            'is_opening': 'No'
+            },
+        limit=100
+        )
+    if payments:
+        for payment in payments:
+            payment_no = payment['name']
+
+            if payment_no:
+                pi_no = frappe.get_doc('Journal Entry', payment_no)
+
+                if pi_no:
+                    payment['treferences'] = pi_no
+                else:
+                    payment['treferences'] = {}
+
+    return payments
+
 
 @frappe.whitelist()
 def purchase():
@@ -122,7 +153,7 @@ def sales():
             'posting_date' : ['>=', payload['date']],
             'company': payload['company'],
             'docstatus': 1,
-            # 'is_synced': ['!=', 'Yes']
+            'is_synced': ['!=', 'Yes']
             },
         limit=100
         )
@@ -174,7 +205,39 @@ def payments():
 
     return payments
 
+@frappe.whitelist()
+def stock_journals():
 
+    payload = json.loads(frappe.request.data)
+
+    branch = payload['branch']
+    converted_branch = branch.split(",")
+
+    stock_jvs = frappe.db.get_all(
+        'Stock Entry',
+        fields=[
+            'name', 'posting_date', 'docstatus', 'company',
+            'branch', 'amended_from', 'naming_series', 'remarks', 'total_amount', 'to_warehouse', 'from_warehouse'
+            ],
+        filters={ 
+            # 'modified' : ['>', payload['date']],
+            'company': payload['company'],
+            'branch': ["in", converted_branch],
+            'docstatus': ["in", ["1", "2"]],
+            'is_synced': ['!=', 'Yes'],
+            # 'is_synced': ['!=', 'Yes']
+            },
+        limit=100
+        )
+    if stock_jvs:
+        for sjv in stock_jvs:
+            pi_no = frappe.get_doc('Stock Entry', sjv.get("name"))
+            if pi_no:
+                sjv['tstockjournal'] = pi_no
+            else:
+                sjv['tstockjournal'] = {}
+
+    return stock_jvs
 
 @frappe.whitelist()
 def customer_update():

@@ -169,26 +169,26 @@ def customer():
 
     for customer in customers:
         is_exists = frappe.db.exists(
-            customer['doctype'], customer['customer_name'])
+            customer['doctype'], customer['customer_code'])
         if not is_exists:
             try:
                 create_account(customer)
 
                 doc = frappe.get_doc(customer)
-                doc.insert()
+                doc.insert(set_name=customer['customer_code'])
 
                 create_contact(customer)
                 create_address(customer)
 
 
                 tally_response.append(
-                    {'name': customer['customer_name'], 'tally_object': 'Ledger', 'message': 'Success'})
+                    {'name': customer['customer_code'], 'tally_object': 'Ledger', 'message': 'Success'})
             except Exception as e:
                 tally_response.append(
-                    {'name': customer['customer_name'], 'tally_object': 'Ledger', 'message': str(e)})
+                    {'name': customer['customer_code'], 'tally_object': 'Ledger', 'message': str(e)})
         else:
             tally_response.append(
-                    {'name': customer['customer_name'], 'tally_object': 'Ledger', 'message': 'Already Exists'})
+                    {'name': customer['customer_code'], 'tally_object': 'Ledger', 'message': 'Already Exists'})
 
         # else:
         #     try:
@@ -221,24 +221,32 @@ def customer_opening():
 
     tally_response = []
     for b in bills:
+
         for bill in b['bills']:
             try:
+
+                if frappe.db.exists("Sales Invoice", bill['bill_name']):
+                    inv = frappe.get_doc("Sales Invoice", bill['bill_name'])
+                    inv.cancel()
+                    inv.delete()
+
                 req = {
                     "remarks": bill['bill_name'],
                     "customer": bill['customer'],
                     "customer_name": bill['customer'],
                     "company": bill['company'],
-                    "currency": "INR",
+                    # "currency": "INR",
                     "set_posting_time": True,
-                    "price_list_currency": "INR",
+                    # "price_list_currency": "INR",
                     "posting_date": bill['posting_date'],
                     "due_date": bill['due_date'],
                     "debit_to": bill['debit_to'], #"Test 3 Customer - ETPL",
-                    "party_account_currency": "INR",
+                    # "party_account_currency": "INR",
                     "is_opening": 'Yes',
                     "is_return": bill['is_return'],
                     "grand_total": bill['amount'],
                     "against_income_account": bill['against_income_account'],#"Temporary Opening - ETPL",
+                    "disable_rounded_total": 1,
                     "doctype": "Sales Invoice",
                     "items": [
                         {
@@ -270,7 +278,7 @@ def customer_opening():
 
                 doc = frappe.get_doc(req)
                 doc.flags.ignore_mandatory = True
-                doc.insert()
+                doc.insert(set_name=bill['bill_name'])
                 doc.submit()
                 tally_response.append(
                         {'name': bill['customer'], 'tally_object': 'Ledger', 'message': 'Success'})
@@ -289,22 +297,28 @@ def supplier_opening():
     for b in bills:
         for bill in b['bills']:
             try:
+                if frappe.db.exists("Purchase Invoice", bill['bill_name']):
+                    inv = frappe.get_doc("Purchase Invoice", bill['bill_name'])
+                    inv.cancel()
+                    inv.delete()
+
                 req = {
                     "remarks": bill['bill_name'],
                     "supplier": bill['supplier'],
                     "supplier_name": bill['supplier'],
                     "company": bill['company'],
-                    "currency": "INR",
+                    # "currency": "INR",
                     "set_posting_time": True,
-                    "price_list_currency": "INR",
+                    # "price_list_currency": "INR",
                     "posting_date": bill['posting_date'],
                     "due_date": bill['due_date'],
                     "credit_to": bill['credit_to'], #"Test 3 Customer - ETPL",
-                    "party_account_currency": "INR",
+                    # "party_account_currency": "INR",
                     "is_opening": 'Yes',
                     "is_return": bill['is_return'],
                     "grand_total": bill['amount'],
                     "against_expense_account": bill['against_expense_account'],#"Temporary Opening - ETPL",
+                    "disable_rounded_total": 1,
                     "doctype": "Purchase Invoice",
                     "items": [
                         {
@@ -336,8 +350,8 @@ def supplier_opening():
 
                 doc = frappe.get_doc(req)
                 doc.flags.ignore_mandatory = True
-                doc.insert()
-                # doc.submit()
+                doc.insert(set_name=bill['bill_name'])
+                doc.submit()
                 tally_response.append(
                         {'name': bill['supplier'], 'tally_object': 'Ledger', 'message': 'Success'})
             except Exception as e:
@@ -356,25 +370,25 @@ def supplier():
 
     for supplier in suppliers:
         is_exists = frappe.db.exists(
-            supplier['doctype'], supplier['supplier_name'])
+            supplier['doctype'], supplier['customer_code'])
         if not is_exists:
             try:
                 create_account(supplier)
 
                 doc = frappe.get_doc(supplier)
-                doc.insert()
+                doc.insert(set_name=supplier['customer_code'])
 
                 create_contact(supplier)
                 create_address(supplier)
 
                 tally_response.append(
-                    {'name': supplier['supplier_name'], 'tally_object': 'Ledger', 'message': 'Success'})
+                    {'name': supplier['customer_code'], 'tally_object': 'Ledger', 'message': 'Success'})
             except Exception as e:
                 tally_response.append(
-                    {'name': supplier['supplier_name'], 'tally_object': 'Ledger', 'message': str(e)})
+                    {'name': supplier['customer_code'], 'tally_object': 'Ledger', 'message': str(e)})
         else:
             tally_response.append(
-                    {'name': supplier['supplier_name'], 'tally_object': 'Ledger', 'message': 'Already Exists'})
+                    {'name': supplier['customer_code'], 'tally_object': 'Ledger', 'message': 'Already Exists'})
         # else:
         #     try:
         #         frappe.db.set_value(supplier['doctype'], supplier['supplier_name'], {
@@ -393,6 +407,33 @@ def supplier():
         #         tally_response.append(
         #             {'name': supplier['supplier_name'], 'tally_object': 'Ledger', 'message': str(e)})
 
+    return {"status": True, 'data': tally_response}    
+
+@frappe.whitelist()
+def account():
+    payload = json.loads(frappe.request.data)
+    accounts = payload['data']
+
+    tally_response = []
+
+    for account in accounts:
+        is_exists = frappe.db.exists(
+            account['doctype'], account['account_name'])
+        if not is_exists:
+            try:
+
+                doc = frappe.get_doc(account)
+                doc.insert()
+
+                tally_response.append(
+                    {'name': account['account_name'], 'tally_object': 'Ledger', 'message': 'Success'})
+            except Exception as e:
+                tally_response.append(
+                    {'name': account['account_name'], 'tally_object': 'Ledger', 'message': str(e)})
+        else:
+            tally_response.append(
+                    {'name': account['account_name'], 'tally_object': 'Ledger', 'message': 'Already Exists'})
+        
     return {"status": True, 'data': tally_response}    
 
 
@@ -426,7 +467,7 @@ def create_account(customer):
 def create_contact(customer):
     try:
         doctype = customer['doctype']
-        cus_name = customer['customer_name'] if doctype == 'Customer' else customer['supplier_name']
+        cus_name = customer['customer_code'] if doctype == 'Customer' else customer['supplier_name']
 
         req = {
             "name": customer['ledgercontact'],
@@ -490,7 +531,7 @@ def create_address(customer):
         address3 = customer['address3'] if 'address3' in customer else ""
         address4 = customer['address4'] if 'address4' in customer else ""
         doctype = customer['doctype']
-        cus_name = customer['customer_name'] if doctype == 'Customer' else customer['supplier_name']
+        cus_name = customer['customer_code'] if doctype == 'Customer' else customer['supplier_name']
 
         req = {
             "name": cus_name+"-Billing",
@@ -502,7 +543,7 @@ def create_address(customer):
             "state": customer['state'] if 'state' in customer else "",
             "country": customer['country'] if 'country' in customer else "",
             "pincode": customer['pincode'] if 'pincode' in customer else "",
-            # "phone": customer['customer_name'],
+            # "phone": customer['customer_code'],
             "gstin": customer['partygstin'] if 'partygstin' in customer else "",
             "gst_state": customer['state'] if 'state' in customer else "",
             "gst_state_number": customer['state_code'] if 'state_code' in customer else "",
@@ -526,10 +567,10 @@ def create_address(customer):
         doc = frappe.get_doc(req)
         doc.insert()
 
-        print('Success- Address') # return {'name': customer['customer_name'], 'tally_object': 'Ledger_Address', 'message': 'Success'}
+        print('Success- Address') # return {'name': customer['customer_code'], 'tally_object': 'Ledger_Address', 'message': 'Success'}
     except Exception as e:
         print(str(e))
-        # return {'name': customer['customer_name'], 'tally_object': 'Ledger_Address', 'message': str(e)}
+        # return {'name': customer['customer_code'], 'tally_object': 'Ledger_Address', 'message': str(e)}
 
 
 
@@ -624,8 +665,9 @@ def voucher():
         if not sales_exists:
             try:
                 doc = frappe.get_doc(sale)
-                doc.insert()
-                doc.submit()
+                doc.insert(set_name=sale['tally_voucherno'])
+                # doc.save()
+                # doc.submit()
                 tally_response.append(
                     {'name': sale['tally_masterid'], 'docname': doc.name, 'tally_object': 'voucher', 'message': 'Success'})
             except Exception as e:
